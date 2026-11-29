@@ -22,7 +22,7 @@ Each plugin ships as source (`addons/sourcemod/scripting`) and compiled
 | `l4d_wallkick_reset` | 1.2 | Linux (checks the CLunge layout and refuses to load on any other) | A hunter that pinned someone, or scratched and bumped a survivor, can wall kick again after landing. Stock L4D1 keeps its "touched a player" flag until the next pounce from the ground, so a plain jump at a wall cannot be kicked off. Since 1.2 a hunter also cannot pounce off a survivor's head. See below. |
 | `l4d_smg_common_bonus` | 1.0 | sdkhooks | Uzi bullets do extra damage to common infected only (`l4d_smg_common_bonus`, default 1.25). Special infected, tanks and witches take stock Uzi damage. A buff for clearing horde that leaves the SI fights alone. See below. |
 | `l4d_last_life_fix` | 1.0.1 | sdkhooks | A survivor marked to die (revived, or living on 1 health plus temp health) who still has incaps left is incapped, not killed outright, when a hit lands on the one tick where his temp health is a whole number. Fixes a hole in the game's own damage code. See below. |
-| `l4d_baseline_keep` | 1.2 | Linux, engine.so md5 `9ee78e2fd274e0639e3aae704f2d7b1f` or `c67a72dc8eea21bc370272501ccae73a` (Valve's 2026-11-24 update, build 26742533); checks every byte and refuses to patch on any other; gamedata `l4d_baseline_keep.txt` | Fixes a stock engine bug that can leave special infected invisible to one player after that player lags for about a second. See below. |
+| `l4d_baseline_keep` | 1.3 | Linux engine.so md5 `9ee78e2fd274e0639e3aae704f2d7b1f` or `c67a72dc8eea21bc370272501ccae73a` (Valve's 2026-11-24 update, build 26742533); Windows engine.dll md5 `1f07a0c7ab7192d015a62ca683c783c4` (dedicated server build 26742533); checks every byte and refuses to patch on any other; gamedata `l4d_baseline_keep.txt` | Fixes a stock engine bug that can leave special infected invisible to one player after that player lags for about a second. See below. |
 | `l4d_tank_rules` | 1.3.1 | gamedata `l4d_tank_rules.txt` (Linux + Windows) | While a tank is alive: survivor distance points are frozen, and primary weapon swaps can be locked, limited to one per tank, or made to cost a full reload. See below. |
 | `l4d_ledge_fix` | 1.3 | left4dhooks, gamedata `l4d_ledge_fix.txt` | Blocks ledge hangs over drops that could not hurt (a survivor hanging off a rock a few units above the floor). See below. |
 | `l4d_fling_fall_fix` | 1.3 | | Stops survivors dying to "fell too far" from short drops after a tank punch: fall damage is taken from the speed gravity could give. See below. |
@@ -992,9 +992,9 @@ live infected and does not draw it. The player can clear it with `record x; stop
   `SendSnapshot`.
 
 Every patched byte, every jump target and the code the new jumps run through is compared with the
-original first. If anything differs, nothing is written and `sm_baselinekeep_status` says why. The
-original bytes come back on `l4d_baseline_keep_enable 0` and on unload. Linux only, and only the
-engine.so builds with the md5s above.
+original first. If anything differs, nothing is written and the plugin fails to load, naming the
+part that differs. The original bytes come back on `l4d_baseline_keep_enable 0` and on unload. Only
+the engine builds with the md5s above.
 
 1.2 also accepts the engine.so from Valve's 2026-11-24 update (build 26742533). The two functions, the three
 sites and their offsets are the same in that build; only call targets and string addresses inside the
@@ -1005,6 +1005,30 @@ Tested at 128 tick with two real clients. On the bench (a ghost seen, then a 4 s
 stock 8/8 invisible, patched 0/20, controls 0/8. A 6 s server-to-client packet drop: 1.0 (sites 1
 and 2 only) 4/4, 1.1 0/12. Live over the internet: stock 5/5, patched 0/16. Record, `cl_fullupdate`,
 reconnects, map changes and SourceTV all behave as before.
+
+Windows (1.3): the Windows dedicated server's engine.dll (md5 `1f07a0c7ab7192d015a62ca683c783c4`, Valve
+build 26742533, the current one) has the same bug in the same two functions, found by byte signature (the
+dll has no symbols). The Windows build frees the baselines in a helper (`OnRequestFullUpdate`), so it
+takes two sites instead of three: one in `SendSnapshot` (frame missing and the client did not ask:
+skip the free) and one in `UpdateAcknowledgedFramecount` (the same "client acks -1 while the full
+update is still in flight" case as Linux site 3). Same checks, same restore, same cvar and command;
+`sm_baselinekeep_status` names the OS. engine.dll is relocated at load (it was not at its preferred
+address under wine), so the plugin reads the three relocated addresses inside the second site from
+memory and checks that the two text pointers among them point at the expected strings. The Linux bytes
+and behaviour are unchanged from 1.2.
+
+Tested on the Windows dedicated server under wine (SourceMod 1.12.0.7264, Metamod:Source
+1.12.0-dev+1231, 30 tick, two real clients, the same bench as on Linux). A ghost seen, then a 6 s client
+freeze: stock 8/8 invisible, 1.3 0/20, control 0/4. The `UpdateAcknowledgedFramecount` case (a 9 s
+server-to-client drop with the client frozen for the first 5 s, so the server's full update is in
+flight when the client gives up): stock 0/4 wrong, the `SendSnapshot` site alone 4/4 drawn with a
+wrong pose (head thrown back: the same baseline mismatch; the bench ran without SourceTV, so the class
+baseline is not the dead SourceTV bot and the mismatch shows as wrong state rather than invisible),
+1.3 0/10. `record`, `cl_fullupdate`, map changes, `enable 0/1` and unload
+(original bytes back, checked against engine.dll) all behave. Note that the Windows engine keeps a
+fixed 128-frame history (its `sv_maxclientframes` cvar is never read), which at 30 tick is 4.3 s: the
+bug needs a client freeze or packet loss longer than that, about four times as long as on a 128 tick
+Linux server.
 
 Cvars: `l4d_baseline_keep_enable` (1). Command: `sm_baselinekeep_status` (rcon flag).
 
