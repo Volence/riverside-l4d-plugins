@@ -1025,10 +1025,19 @@ flight when the client gives up): stock 0/4 wrong, the `SendSnapshot` site alone
 wrong pose (head thrown back: the same baseline mismatch; the bench ran without SourceTV, so the class
 baseline is not the dead SourceTV bot and the mismatch shows as wrong state rather than invisible),
 1.3 0/10. `record`, `cl_fullupdate`, map changes, `enable 0/1` and unload
-(original bytes back, checked against engine.dll) all behave. Note that the Windows engine keeps a
-fixed 128-frame history (its `sv_maxclientframes` cvar is never read), which at 30 tick is 4.3 s: the
-bug needs a client freeze or packet loss longer than that, about four times as long as on a 128 tick
-Linux server.
+(original bytes back, checked against engine.dll) all behave. The frame history is
+max(128, `sv_maxclientframes`) snapshots on both OSes, so at the Windows default 30 tick it is about
+4.3 s: the bug needs a client freeze or packet loss longer than that, about four times as long as on a
+128 tick server. That is a tickrate difference, not an OS one.
+
+Known residual (both OSes, from reading the code, not reproduced): when the client acks -1 while the
+server's full update is still in flight, the fix frees the baselines and resets which of the two
+baseline slots is in use. About half the time that leaves the client with one stale per-entity entry
+from the in-flight update until the server resends that entity. On our servers anti-ESP keeps ghosts
+out of survivors' snapshots, so the stale entry cannot be a ghost; on a server without it, it can, and
+that player may still see an invisible infected in this rare case (a two-way outage longer than the
+frame history). `record x; stop` clears it. Still far rarer than stock. The replay path
+(`sv_maxreplay` above 0) keeps the stock behaviour.
 
 Cvars: `l4d_baseline_keep_enable` (1). Command: `sm_baselinekeep_status` (rcon flag).
 
