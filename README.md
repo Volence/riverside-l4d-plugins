@@ -63,7 +63,7 @@ Rotoblin already ships (`Roto2-AZ_mod.phrases`), and build against the Rotoblin-
 | `l4d_boss_percent` | 1.6.3-riverside1 | Shows the same true-flow numbers as the patched boss vote. |
 | `l4d_current_survivor_progress` | 2.3-riverside2 | `!cur` uses the same true-flow numbers. |
 | `l4d_collision_adjustments` | 1.3h-riverside2 | Upstream 1.3h (commons walk through weapons and items, survivors don't snag on infected ladders, and a hunter only passes through a downed survivor his hull already overlaps when the pounce starts, so an aimed pounce lands). riverside1: the hunter pass-through only applies to the hunter's own movement, so a downed survivor's shots still hit a pouncing hunter. riverside2: `l4d_collision_adjustments_survivor_ladder 0` also turns off the hiding of infected ladders from survivors. Needs the CollisionHook extension, DHooks and the `l4d_no_m2_movement_block.txt` gamedata. See below. |
-| `l4d_tankpunchstuckfix` | 0.6-riverside6 | A survivor a tank punch leaves inside the ceiling or a wall is put back where he really was. Needs left4dhooks. See below. |
+| `l4d_tankpunchstuckfix` | 0.6-riverside8 | A survivor a tank punch leaves inside the ceiling or a wall is put back where he really was. Needs left4dhooks. See below. |
 | `l4d_infected_collisions` | riverside2 | Forgetest's plugin with one cvar per mover (riverside2: the witch setting now really applies to her, by detouring `ZombieBotLocomotion::DetectCollision`; `sm_infcoll_stats`): `l4d_infected_collisions_common` (1) lets commons walk through a pulled, choked or pounced survivor, `l4d_infected_collisions_witch` (0) keeps the witch colliding with him. Needs DHooks, gamedata `l4d_infected_collisions.txt`, and Forgetest's `gamedatawrapper` include. |
 | `l4d_lagcomp_skeet` | 1.4-riverside5 | Actually runs on L4D1 (the attacker offset was the L4D2 one), no longer crashes the server when a skeet ends a pounce, and tells stat plugins about the skeets it rescues. riverside4: a lunging hunter shot where the shooter saw him before the lunge takes stock skeet damage (it used to be stunned for 0.5 s instead). riverside5: optional long range skeet falloff, off by default. Needs DHooks. See below. |
 | `l4dcompstats` | 1.0h-riverside4 | The `[TS]` skeet chat line only counts a hunter that was really in the air: one hit on the ground or a ladder is no longer a skeet (riverside3, the check runs before the damage, since by `player_death` the ground flag is already gone). riverside4: when `l4d_lagcomp_skeet` ruled on the killing shot, its answer wins, so a skeet it rescues prints in chat as well as counting in skill_detect. See below. |
@@ -123,7 +123,13 @@ changes (riverside3); debris such as hanging plants no longer counts as stuck, a
 punch moves a survivor at most once of each kind, because looping the move every tick
 froze one survivor in the air until he took fall damage (riverside4); commons and the
 witch no longer count as stuck geometry (riverside5); the stuck check uses the mask a
-survivor really moves with (0x14a0b), so survivor-only invisible walls count too (riverside6).
+survivor really moves with (0x14a0b), so survivor-only invisible walls count too (riverside6). Small physics props that can still move, such as a bedside lamp, no longer count as
+walls: a lamp knocked into a corner set off the last-resort warp, which moved a survivor
+192 units in the middle of a tank fight. A movable prop no bigger than
+`sm_punchstuckfix_small_prop` (48) on any side is ignored. Frozen props, cars and other
+hittables still count. `sm_punchstuckfix_warp_max` can refuse warps longer than a set
+distance; it is off by default (0), because real escapes from cars and forklifts needed up
+to 96 units. Warp log lines now include the distance (riverside7, riverside8).
 
 ## Lag-compensated skeet on L4D1
 
