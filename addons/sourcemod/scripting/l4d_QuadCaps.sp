@@ -59,6 +59,19 @@ new Handle:hCvarNoQuadAfterHunter;
 // enforced in both halves while the infected are still in ready-up / before the survivors leave the saferoom.
 // Ghosts are only switched away from a class the team has too many of, so no switch can open a new gap.
 new Handle:hCvarStandardFirstAttack;
+// riverside10 (owner report 2026-11-29, match 1336 Death Toll 2): a live smoker despawned and came back a boomer. When
+// a live hunter took the tank, stock put a bot in his hunter and killed it at once ("committed suicide with world");
+// that bot death armed the hunter-last no-quad rule, and the smoker's despawn ghost was then switched to boomer.
+// Two fixes: an infected bot that dies with no attacker is not a wave death, and a despawn (back to ghost without
+// dying) keeps its class: only a ghost that died, joined the team or started the round since its last ghost is dealt one.
+static bool:g_bNewLife[MAXPLAYERS + 1];
+// riverside11 (owner report 2026-11-29, match 1342 airport01 half 1 opened 3 hunters + smoker): riverside9's opener was
+// never enforced in a map's first half. Stock fires a map's first round_start from inside ServerActivate, before
+// SourceMod's OnMapStart (probed on a local srcds 2026-11-29: round_start, then OnMapStart, then OnConfigsExecuted, on
+// every map load), so OnMapStart zeroed the line Event_RoundStart had just set and every half-one check saw a 0/0/0
+// line, where nothing is ever missing. Half two worked because its round_start comes later. Ready-up logs on #2/#3
+// 11-26..29: 166 ghost class changes, every one tank_control's hunter-first swap, none from this plugin. Now the
+// standard line is worked out at every check, and each opener switch is logged.
 new Handle:HCVAR_Z_VS_SMOKER_LIMIT;
 new Handle:HCVAR_Z_VS_BOOMER_LIMIT;
 new Handle:HCVAR_Z_HUNTER_LIMIT;
@@ -77,7 +90,7 @@ public Plugin:myinfo =
 	name = "L4D Quad Caps Control",
 	author = "Harry Potter",
 	description = "As the name says, you dumb fuck",
-	version = "1.5-riverside9",
+	version = "1.5-riverside11",
 	url = "http://steamcommunity.com/profiles/76561198026784913"
 }
 
@@ -254,6 +267,7 @@ public void Event_RoundStart(Event event, const char[] name, bool dontBroadcast)
 	// balance patch. Restore the config values before the half starts.
 	g_bRoundLive = true;
 	g_bHalfLive = false;
+	for (new i = 1; i <= MaxClients; i++) g_bNewLife[i] = true;
 	if (g_bLimitsOverridden) RestoreLimits();
 	if (GetConVarBool(hCvarStandardFirstAttack)) SetStandardLine();
 }
@@ -316,11 +330,15 @@ public LeftStartAreaEvent(Handle:event, String:name[], bool:dontBroadcast)
 
 public Action:Event_PlayerDeath(Handle:event, const String:name[], bool:dontBroadcast)
 {
-	if(SafeIsInReady()||IsPluginDisable()||!g_bRoundLive||!g_bHalfLive) return ;
-	
 	new client = GetClientOfUserId(GetEventInt(event, "userid"));
 	if(!client || !IsClientInGame(client)) return;
-	
+	if(GetClientTeam(client) == TEAM_INFECTED) g_bNewLife[client] = true;
+
+	if(SafeIsInReady()||IsPluginDisable()||!g_bRoundLive||!g_bHalfLive) return ;
+
+	// riverside10: the bot stock kills when its player takes the tank is not a wave death
+	if(IsFakeClient(client) && GetEventInt(event, "attacker") == 0 && GetClientTeam(client) == TEAM_INFECTED) return;
+
 	if(GetClientTeam(client) == TEAM_INFECTED)
 	{
 		new zombieclass = GetEntProp(client, Prop_Send, "m_zombieClass");
@@ -379,9 +397,12 @@ public Action:Event_PlayerDeath(Handle:event, const String:name[], bool:dontBroa
 
 public L4D_OnEnterGhostState(client)
 {
-	if(g_iDirtyUserid && GetClientUserId(client) == g_iDirtyUserid)
+	// riverside10: a despawn keeps its class, so the dirty and no-quad switches skip it
+	new bool:bNewLife = g_bNewLife[client];
+	g_bNewLife[client] = false;
+	if(bNewLife && g_iDirtyUserid && GetClientUserId(client) == g_iDirtyUserid)
 		CreateTimer(OnEnterGhostCheckDelay, Timer_DirtyBoomer, g_iDirtyUserid); // after Spawn has picked his class
-	if(g_bNoQuadPending)
+	if(bNewLife && g_bNoQuadPending)
 		CreateTimer(OnEnterGhostCheckDelay, Timer_NoQuadCheck, GetClientUserId(client));
 
 	if(!InSecondHalfOfRound() && !GetConVarBool(hCvarStandardFirstAttack))
@@ -472,6 +493,11 @@ void DirtyPlayerGone(int userid)
 	SetConVarInt(HCVAR_Z_VS_BOOMER_LIMIT, g_iSavedBoomerLimit);
 }
 
+public void OnClientPutInServer(int client)
+{
+	g_bNewLife[client] = true;
+}
+
 public void OnClientDisconnect(int client)
 {
 	if(IsClientInGame(client)) DirtyPlayerGone(GetClientUserId(client));
@@ -479,6 +505,8 @@ public void OnClientDisconnect(int client)
 
 public void Event_PlayerTeam(Event event, const char[] name, bool dontBroadcast)
 {
+	int teamClient = GetClientOfUserId(event.GetInt("userid"));
+	if(teamClient) g_bNewLife[teamClient] = true;
 	if(event.GetInt("team") != TEAM_INFECTED) DirtyPlayerGone(event.GetInt("userid"));
 }
 
@@ -506,6 +534,7 @@ public Action COLD_DOWN(Handle timer, int userid)
 
 public void Sub_DetermineClass(int Client)
 {
+	if(GetConVarBool(hCvarStandardFirstAttack)) SetStandardLine();	// riverside11: never a stale or zeroed line
 	if(IsPlayerGhost(Client))
 	{
 		decl zombieclass;
@@ -553,6 +582,8 @@ public void Sub_DetermineClass(int Client)
 			SetEntProp(Client, Prop_Send, "m_classSpawnCount", GetEntProp(Client, Prop_Send, "m_classSpawnCount", 4, zombieclass) - 1, 4, zombieclass);
 			SetEntProp(Client, Prop_Send, "m_classSpawnCount", GetEntProp(Client, Prop_Send, "m_classSpawnCount", 4, NeedChange) + 1, 4, NeedChange);
 			ChangeGhostClass(Client, NeedChange);
+			LogMessage("opener: %L %s -> %s (team H%d S%d B%d, line H%d S%d B%d, half %d)", Client, TEAM_CLASS(zombieclass), TEAM_CLASS(NeedChange),
+				Hunter_Now_Line, Smoker_Now_Line, Boomer_Now_Line, Hunter_Starting_Line, Smoker_Starting_Line, Boomer_Starting_Line, InSecondHalfOfRound() ? 2 : 1);
 			Sub_DebugPrint("H: %d, S:%d, B:%d, %N has changed to %s",Hunter_Now_Line,Smoker_Now_Line,Boomer_Now_Line,Client,TEAM_CLASS(GetEntProp(Client, Prop_Send, "m_zombieClass")));
 		}
 	}
