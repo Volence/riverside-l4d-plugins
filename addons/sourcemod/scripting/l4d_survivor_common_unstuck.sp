@@ -30,7 +30,7 @@
 #include <sdktools>
 #include <sdkhooks>
 
-#define PLUGIN_VERSION "1.0"
+#define PLUGIN_VERSION "1.1"
 
 #define MASK_SURVIVOR_MOVE 0x14a0b	// CTerrorGameMovement::PlayerSolidMask for survivors
 #define STUCK_TICKS 3				// 5 Hz: 0.6 s frozen in the engine's stuck state
@@ -46,6 +46,7 @@ float g_fLastNoCommonLog[MAXPLAYERS + 1];
 int g_iCommons[MAX_COMMONS];
 int g_iCommonCount;
 int g_iSelf;
+float g_vHullMin[3], g_vHullMax[3];	// survivor hull in world space, set by CollectCommons
 
 public Plugin myinfo =
 {
@@ -161,6 +162,11 @@ void CollectCommons(int client, const float pos[3])
 	float mins[3], maxs[3];
 	GetClientMins(client, mins);
 	GetClientMaxs(client, maxs);
+	for (int k = 0; k < 3; k++)
+	{
+		g_vHullMin[k] = pos[k] + mins[k];
+		g_vHullMax[k] = pos[k] + maxs[k];
+	}
 	g_iCommonCount = 0;
 	g_iSelf = client;
 	TR_TraceHullFilter(pos, pos, mins, maxs, MASK_SURVIVOR_MOVE, TraceFilter_Collect, client);
@@ -170,13 +176,28 @@ bool TraceFilter_Collect(int entity, int contentsMask, any self)
 {
 	if (entity == g_iSelf || (entity >= 1 && entity <= MaxClients))
 		return false;
-	if (IsCommon(entity))
-	{
-		if (g_iCommonCount < MAX_COMMONS && GetEntProp(entity, Prop_Data, "m_iHealth") > 0)
-			g_iCommons[g_iCommonCount++] = EntIndexToEntRef(entity);
-		return false;
-	}
+	// The filter also sees commons that are only near the hull (broad phase),
+	// so keep a common only when its box really overlaps the survivor's.
+	// Commons are SOLID_BBOX, so the box test is exact.
+	if (IsCommon(entity) && g_iCommonCount < MAX_COMMONS
+		&& GetEntProp(entity, Prop_Data, "m_iHealth") > 0 && OverlapsSurvivor(entity))
+		g_iCommons[g_iCommonCount++] = EntIndexToEntRef(entity);
 	return false;	// collect only; HullHit names what else blocks
+}
+
+
+bool OverlapsSurvivor(int entity)
+{
+	float o[3], mins[3], maxs[3];
+	GetEntPropVector(entity, Prop_Data, "m_vecAbsOrigin", o);
+	GetEntPropVector(entity, Prop_Send, "m_vecMins", mins);
+	GetEntPropVector(entity, Prop_Send, "m_vecMaxs", maxs);
+	for (int k = 0; k < 3; k++)
+	{
+		if (o[k] + maxs[k] <= g_vHullMin[k] || o[k] + mins[k] >= g_vHullMax[k])
+			return false;
+	}
+	return true;
 }
 
 bool IsCommon(int entity)
