@@ -25,7 +25,7 @@ Each plugin ships as source (`addons/sourcemod/scripting`) and compiled
 | `l4d_baseline_keep` | 1.3 | Linux engine.so md5 `9ee78e2fd274e0639e3aae704f2d7b1f` or `c67a72dc8eea21bc370272501ccae73a` (Valve's 2026-11-24 update, build 26742533); Windows engine.dll md5 `1f07a0c7ab7192d015a62ca683c783c4` (dedicated server build 26742533); checks every byte and refuses to patch on any other; gamedata `l4d_baseline_keep.txt` | Fixes a stock engine bug that can leave special infected invisible to one player after that player lags for about a second. See below. |
 | `l4d_tank_rules` | 1.3.1 | gamedata `l4d_tank_rules.txt` (Linux + Windows) | While a tank is alive: survivor distance points are frozen, and primary weapon swaps can be locked, limited to one per tank, or made to cost a full reload. See below. |
 | `l4d_ledge_fix` | 1.3 | left4dhooks, gamedata `l4d_ledge_fix.txt` | Blocks ledge hangs over drops that could not hurt (a survivor hanging off a rock a few units above the floor). See below. |
-| `l4d_fling_fall_fix` | 1.3 | | Stops survivors dying to "fell too far" from short drops after a tank punch: fall damage is taken from the speed gravity could give. See below. |
+| `l4d_fling_fall_fix` | 1.4 | | Stops survivors dying to "fell too far" from short drops (after a tank punch, or after being held up on a physics prop): fall damage is capped by the height actually dropped. See below. |
 | `l4d_ping` | 3.7 | | Overwatch-style team pings: one bound key marks whatever you aim at (infected, item, weapon or spot) for your own team only. See below. |
 | `l4d_tank_punch_lagcomp` | 1.1 | DHooks, gamedata `l4d_tank_punch_lagcomp.txt` | A human tank's punch is lag compensated whether M1 is tapped or held. Stock only rewinds survivors while attack is held, and the fist is tested 0.5 to 0.7 s after the click. See below. |
 | `l4d_tank_punch_wall_fix` | 1.1 | DHooks, gamedata `l4d_tank_punch_wall_fix.txt` | A tank punch can no longer hit a survivor through a wall when something (a ladder, door, prop, common) stands in front of the wall. See below. |
@@ -453,6 +453,15 @@ so 1.2 softened ordinary falls, real deaths included. The gravity-only speed now
 floor from energy, v^2 = vz0^2 + 2g(z0 - z) from where the airborne stretch began, so a fall
 gravity alone explains is never changed. Replayed over four days of logged falls: every
 phantom short fall (20 units at 600+ u/s) is still fixed and every real fall is left alone.
+
+1.4: a survivor perched on the edge of a physics prop (the generator trailer by the No Mercy 4
+elevator exit) can be held in place with no ground under him while the game keeps adding
+gravity to his speed. After about 1.4 s he stepped off a 59-unit drop already doing 700+ u/s
+and died at 85 hp. The tracker accepted that speed, because it grew by exactly one tick of
+gravity per tick. The plugin now judges only by the height dropped: the landing speed may not
+beat sqrt(vz0^2 + 2g(z0 - z)) from where the stretch began, or sqrt(2g(top - z)) from its
+highest point, by more than the margin. Tested on a local server: that case is fixed, free
+falls of 300, 380 and 420 units are unchanged, and a sudden downward burst is still fixed.
 
 Cvars: `l4d_fling_fall_fix_enable` (0 off, 1 fix, 2 log only), `l4d_fling_fall_fix_log`
 (1 writes every corrected fall to `logs/fling_fall_fix.log`), `l4d_fling_fall_fix_margin`.
