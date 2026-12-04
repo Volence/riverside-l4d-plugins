@@ -50,6 +50,7 @@ Each plugin ships as source (`addons/sourcemod/scripting`) and compiled
 | `l4d_nullmodel_guard` | 1.0 | sdkhooks | Closes a server crash on ported L4D2 maps: a brush entity with no model that spawns solid is made non-solid, so a trace through it can no longer crash the server. Each one is logged. See below. |
 | `l4d_hltv_addon_guard` | 1.1 | sdkhooks; SourceTV Manager for the join window | Stops a stock client watching SourceTV from crashing to desktop when it joins a game in progress (often the 4th map). Survivors' holstered-weapon models are switched off during ready-up and for 45 s after a SourceTV spectator connects. Also keeps an intro camera from freezing the SourceTV bot, which killed every viewer's mouse look. See below. |
 | `l4d_null_activator_guard` | 1.0 | DHooks (offset from SourceMod's own sdktools gamedata) | Closes a server crash when a map's queued filter input outlives the entity that triggered it: a `TestActivator` with no activator on the filters that read it without a check, and `game_ui` `Deactivate`, are dropped and logged. Based on GoD-Tony and blueblur's Fix Null Activator. See below. |
+| `l4d_survivor_common_unstuck` | 1.0 | sdkhooks | A survivor stuck inside common infected (usually where a smoker drag ended) no longer waits 5 s and gets warped onto a teammate: after 0.6 s in the engine's stuck state, the live commons inside his hull are killed. Never teleports. See [the section below](#survivor-stuck-in-commons). |
 
 ## Fixed forks of existing plugins
 
@@ -1102,6 +1103,24 @@ damage through `point_hurt`:
 Cvars: `l4d_last_life_fix` (1; 0 is stock), `l4d_last_life_fix_log` (1 writes every nudge to
 `logs/last_life_fix.log`; it logs any hit on that tick, whether or not its damage would have
 matched), `l4d_last_life_fix_window` (0.0005), `l4d_last_life_fix_nudge` (0.002).
+
+## Survivor stuck in commons
+
+A smoker drag can end with the survivor inside a clump of common infected. Survivor movement
+treats L4D1 commons as solid, so he cannot move. Commons attacking a stuck survivor stand still,
+so nothing frees him, and after 5 s the stock `CGameMovement::CheckStuck` warps him onto the
+nearest living teammate, often a few hundred units away in the middle of a tank fight. Our replays
+show it about once in 2,000 halves, every time right after a smoker drag, with the world clear
+and live commons 4 to 26 units from the survivor.
+
+`l4d_survivor_common_unstuck` checks five times a second. A living survivor who is walking (not
+pinned, incapped or hanging), has not moved, and has been in the engine's stuck state
+(`m_StuckLast > 0`) for 0.6 s gets every live common overlapping his hull killed with world
+damage, so nobody is credited. It never moves anyone. A stuck survivor with no commons in him is
+only logged, with what the hull hit. Normal horde fights, standing or moving, never set it off
+in testing.
+
+Cvar: `l4d_survivor_common_unstuck` (1; 0 logs only). Log: `logs/survivor_stuck.log`.
 
 ## Tools
 
