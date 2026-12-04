@@ -51,6 +51,7 @@ Each plugin ships as source (`addons/sourcemod/scripting`) and compiled
 | `l4d_hltv_addon_guard` | 1.1 | sdkhooks; SourceTV Manager for the join window | Stops a stock client watching SourceTV from crashing to desktop when it joins a game in progress (often the 4th map). Survivors' holstered-weapon models are switched off during ready-up and for 45 s after a SourceTV spectator connects. Also keeps an intro camera from freezing the SourceTV bot, which killed every viewer's mouse look. See below. |
 | `l4d_null_activator_guard` | 1.0 | DHooks (offset from SourceMod's own sdktools gamedata) | Closes a server crash when a map's queued filter input outlives the entity that triggered it: a `TestActivator` with no activator on the filters that read it without a check, and `game_ui` `Deactivate`, are dropped and logged. Based on GoD-Tony and blueblur's Fix Null Activator. See below. |
 | `l4d_survivor_common_unstuck` | 1.1 | sdkhooks | A survivor stuck inside common infected (usually where a smoker drag ended) no longer waits 5 s and gets warped onto a teammate: after 0.6 s in the engine's stuck state, the live commons inside his hull are killed. Never teleports. See [the section below](#survivor-stuck-in-commons). |
+| `l4d_witch_straight_start` | 1.0 | gamedata (offsets for our standalone server.so) | A startled witch runs straight at her victim from the first moment instead of swerving along her nav path for up to a second. See [the section below](#witch-straight-start). |
 
 ## Fixed forks of existing plugins
 
@@ -1121,6 +1122,26 @@ only logged, with what the hull hit. Normal horde fights, standing or moving, ne
 in testing.
 
 Cvar: `l4d_survivor_common_unstuck` (1; 0 logs only). Log: `logs/survivor_stuck.log`.
+
+### Witch straight start
+
+In stock L4D1 a sitting witch counts as standing still ("immobile": the NextBot checks once a
+second whether she has moved 30 units), and her chase refuses to run straight at a victim while
+that flag is set. Common infected clear it when they start a chase; the witch's attack never
+does. So every witch attack starts on her nav path, and for 0.35 to 1.4 s she swerves before
+hooking onto the victim, which is the "curve" players see when they startle her up close.
+
+`l4d_witch_straight_start` clears the flag the moment her rage reaches full (her attack) and
+restarts the once-a-second check, so it cannot flag her again before she has moved. In a test rig
+replaying real chases from our matches, swerving chases on level ground dropped from 9 in 10 to
+none on the worst one, and survivors went down less; chases where she has to go round something
+(another floor, a door frame, a prop) are unchanged, as they should be.
+
+It reads memory offsets in our server.so (gamedata/l4d_witch_straight_start.txt). On the first
+witch it checks that the offsets are right and turns itself off with an error in the log if they
+are not, so it cannot misbehave on a different build.
+
+Cvar: `l4d_witch_straight_start` (1; 0 is stock).
 
 ## Tools
 
