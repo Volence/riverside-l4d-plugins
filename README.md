@@ -1153,6 +1153,21 @@ are not, so it cannot misbehave on a different build.
 
 Cvar: `l4d_witch_straight_start` (1; 0 is stock).
 
+## Map fixes (Stripper)
+
+`stripper/hold-spot-blocks/` closes two survivor camp spots. Each file is a block to paste
+at the end of that map's Stripper config (ours live in
+`addons/stripper/Roto-AZMod/maps/`); they are not whole map configs, so dropping them in as
+files would replace yours. Each spot has a survivor-only `env_player_blocker` (BlockType 1,
+infected still pass) and a solid prop on top so players can see it is closed. Live on our
+servers since 2026-12-02; the mirror map versions are the same fix with x negated and yaw
+`180 - yaw`.
+
+| Map | Spot | Fix |
+|---|---|---|
+| `l4d_vs_airport04_terminal` (Dead Air 4) + `l4d_vs_mairport04_terminal` | The floor under the baggage-room bridge, between the two stairs. Infected could only come at it from the front. | Blocker under the deck (640..816, 1504..1716, z 248..316) and one `temp_barricade` across the front opening. The stairs still cross the bridge both ways. |
+| `l4d_vs_hospital02_subway` (No Mercy 2) + `l4d_vs_mhospital02_subway` | The pocket behind the elbow pipe in the corner of the generator room. | Blocker over the pocket (7288..7364, 3736..3824) and a pile of five crates filling it. The route north is unaffected. |
+
 ## Tools
 
 `tools/stripper_close_brush_window.py` closes the L4D1 map-load crash from model-less
